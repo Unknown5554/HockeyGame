@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Cyber Hockey Quest!</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body {
+      margin: 0; padding: 0; height: 100vh;
+      display: flex; flex-direction: column;
+      justify-content: center; align-items: center;
+      background: #05070a; font-family: 'Orbitron', sans-serif;
+      color: #00f0ff; overflow: hidden; touch-action: manipulation;
+    }
+
+    #gameWrapper {
+      position: relative;
+      display: flex; justify-content: center; align-items: center;
+      width: 100%; max-width: 900px; padding: 10px;
+      opacity: 0;
+      transition: opacity 0.8s ease;
+      pointer-events: none;
+    }
+    #gameWrapper.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Sci-Fi HUD Score Panels */
+    .hud-panel {
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; width: 100px; padding: 15px 10px;
+      background: rgba(10, 20, 30, 0.7); border-radius: 8px;
+      box-shadow: 0 0 15px rgba(0, 0, 0, 0.8);
+    }
+    .panel-blue { border: 2px solid #00f0ff; box-shadow: 0 0 15px rgba(0, 240, 255, 0.3); }
+    .panel-red { border: 2px solid #ff0055; box-shadow: 0 0 15px rgba(255, 0, 85, 0.3); }
+    
+    .hud-title { font-size: 10px; letter-spacing: 1px; margin-bottom: 8px; font-weight: 700; }
+    .hud-score { font-size: 32px; font-weight: 900; }
+    .blue-txt { color: #00f0ff; text-shadow: 0 0 10px #00f0ff; }
+    .red-txt { color: #ff0055; text-shadow: 0 0 10px #ff0055; }
+
+    canvas#gameCanvas {
+      background: #080c14; border: 4px solid #1a2936;
+      border-radius: 12px; box-shadow: 0 0 30px rgba(0, 240, 255, 0.15);
+      margin: 0 15px; cursor: crosshair; touch-action: none;
+      max-width: 75vw;
+    }
+
+    /* Menu & Overlay Screens */
+    .overlay-screen {
+      position: absolute;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 320px; background: rgba(5, 10, 20, 0.95);
+      border: 3px solid #00f0ff; border-radius: 16px;
+      padding: 25px 20px; box-shadow: 0 0 40px rgba(0, 240, 255, 0.4);
+      text-align: center; z-index: 100;
+      transition: opacity 0.5s ease;
+    }
+
+    .modal-title {
+      font-size: 18px; font-weight: 900; letter-spacing: 2px;
+      margin-bottom: 8px; color: #00f0ff; text-shadow: 0 0 12px #00f0ff;
+    }
+
+    /* Difficulty Selector Grid */
+    .difficulty-label {
+      font-size: 9px; color: #a29bfe; letter-spacing: 1px; margin-bottom: 10px;
+    }
+    .difficulty-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      margin-bottom: 15px;
+    }
+    .diff-btn {
+      background: rgba(10, 20, 30, 0.8); color: #00f0ff;
+      border: 1px solid #1a2936; border-radius: 6px;
+      padding: 8px 4px; font-family: 'Orbitron', sans-serif;
+      font-size: 10px; font-weight: 700; cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .diff-btn:hover { border-color: #00f0ff; }
+    .diff-btn.active {
+      background: #00f0ff; color: #05070a;
+      box-shadow: 0 0 12px rgba(0, 240, 255, 0.8);
+      font-weight: 900;
+    }
+
+    .btn-action {
+      background: transparent; color: #00f0ff;
+      border: 2px solid #00f0ff; border-radius: 8px;
+      padding: 12px 32px; font-family: 'Orbitron', sans-serif;
+      font-size: 15px; font-weight: 900; letter-spacing: 2px; cursor: pointer;
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.5);
+      transition: all 0.2s ease; width: 100%;
+    }
+    .btn-action:hover {
+      background: #00f0ff; color: #05070a;
+      box-shadow: 0 0 30px rgba(0, 240, 255, 0.9);
+      transform: scale(1.02);
+    }
+    .btn-action:active { transform: scale(0.96); }
+
+    /* On-Screen Prompt */
+    .start-prompt {
+      position: absolute; top: 15px; width: 100%;
+      text-align: center; font-size: 10px; letter-spacing: 1.5px;
+      color: #ffea00; text-shadow: 0 0 8px #ffea00;
+      pointer-events: none; z-index: 10;
+      animation: pulse 1.2s infinite alternate;
+    }
+    @keyframes pulse {
+      0% { opacity: 0.3; }
+      100% { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Start Menu Screen -->
+  <div class="overlay-screen" id="menuModal">
+    <div class="modal-title">CYBER HOCKEY</div>
+    <div class="difficulty-label">SELECT DIFFICULTY</div>
+    
+    <div class="difficulty-grid">
+      <button class="diff-btn" id="diffEasy" onclick="setDifficulty('easy')">EASY</button>
+      <button class="diff-btn active" id="diffNormal" onclick="setDifficulty('normal')">NORMAL</button>
+      <button class="diff-btn" id="diffHard" onclick="setDifficulty('hard')">HARD</button>
+      <button class="diff-btn" id="diffImpossible" onclick="setDifficulty('impossible')">IMPOSSIBLE</button>
+    </div>
+
+    <button class="btn-action" onclick="startGame()">PLAY</button>
+  </div>
+
+  <!-- Main Game Arena -->
+  <div id="gameWrapper">
+    <div class="start-prompt" id="startPrompt" style="display: none;">MOVE / SWIPE TO SERVE</div>
+
+    <!-- Left HUD (Player) -->
+    <div class="hud-panel panel-blue">
+      <div class="hud-title blue-txt">YOU</div>
+      <div class="hud-score blue-txt" id="playerScore">0</div>
+    </div>
+
+    <canvas id="gameCanvas" width="600" height="380"></canvas>
+
+    <!-- Right HUD (CPU) -->
+    <div class="hud-panel panel-red">
+      <div class="hud-title red-txt">CPU</div>
+      <div class="hud-score red-txt" id="cpuScore">0</div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div class="overlay-screen" id="winModal" style="display: none;">
+      <div class="modal-title" id="winTitle">YOU WIN!</div>
+      <div class="difficulty-label">SELECT DIFFICULTY</div>
+      
+      <div class="difficulty-grid">
+        <button class="diff-btn" id="winDiffEasy" onclick="setDifficulty('easy')">EASY</button>
+        <button class="diff-btn active" id="winDiffNormal" onclick="setDifficulty('normal')">NORMAL</button>
+        <button class="diff-btn" id="winDiffHard" onclick="setDifficulty('hard')">HARD</button>
+        <button class="diff-btn" id="winDiffImpossible" onclick="setDifficulty('impossible')">IMPOSSIBLE</button>
+      </div>
+
+      <button class="btn-action" onclick="resetGame()">PLAY AGAIN</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    let playerScore = 0;
+    let cpuScore = 0;
+    const maxScore = 3;
+
+    let gameActive = false;
+    let waitingForPlayerMove = true; // Waiting for first interaction before starting move
+
+    // Game Entities
+    const paddleRadius = 22;
+    const puckRadius = 12;
+
+    const playerPaddle = { x: 80, y: canvas.height / 2, prevX: 80, prevY: canvas.height / 2, vx: 0, vy: 0 };
+    const cpuPaddle = { x: canvas.width - 80, y: canvas.height / 2, prevX: canvas.width - 80, prevY: canvas.height / 2, vx: 0, vy: 0, speed: 3.2 };
+    
+    // Difficulty Settings Object
+    let currentDifficulty = 'normal';
+    const DIFFICULTY_SETTINGS = {
+      easy: { speed: 2.2, prediction: 0.15 },
+      normal: { speed: 3.2, prediction: 0.35 },
+      hard: { speed: 4.8, prediction: 0.65 },
+      impossible: { speed: 7.0, prediction: 1.0 }
+    };
+
+    const baseSpeed = 5.0;
+    const maxSpeed = 16.0;
+    const puck = { x: canvas.width / 2, y: canvas.height / 2, vx: 0, vy: 0 };
+
+    const goalSize = 120;
+    const goalTop = (canvas.height - goalSize) / 2;
+    const goalBottom = goalTop + goalSize;
+
+    const puckTrail = [];
+
+    // Rapid Bounce & Phase-Out Variables
+    let recentHits = 0;
+    let hitTimer = 0;
+    let phaseOutTimer = 0;
+
+    function setDifficulty(diff) {
+      currentDifficulty = diff;
+      cpuPaddle.speed = DIFFICULTY_SETTINGS[diff].speed;
+
+      document.querySelectorAll('.diff-btn').forEach(btn => btn.classList.remove('active'));
+      const activeBtns = document.querySelectorAll(`#diff${diff.charAt(0).toUpperCase() + diff.slice(1)}, #winDiff${diff.charAt(0).toUpperCase() + diff.slice(1)}`);
+      activeBtns.forEach(btn => { if(btn) btn.classList.add('active'); });
+    }
+
+    // Touch & Mouse Movement Handler
+    function handlePointerMove(e) {
+      if (!gameActive) return;
+
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / rect.width;
+      const scaleY = canvas.height / rect.height;
+
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+      let targetX = (clientX - rect.left) * scaleX;
+      let targetY = (clientY - rect.top) * scaleY;
+
+      playerPaddle.x = Math.max(paddleRadius, Math.min(canvas.width / 2 - paddleRadius, targetX));
+      playerPaddle.y = Math.max(paddleRadius, Math.min(canvas.height - paddleRadius, targetY));
+
+      playerPaddle.vx = playerPaddle.x - playerPaddle.prevX;
+      playerPaddle.vy = playerPaddle.y - playerPaddle.prevY;
+      playerPaddle.prevX = playerPaddle.x;
+      playerPaddle.prevY = playerPaddle.y;
+
+      // Start the match motion on first move/swipe
+      if (waitingForPlayerMove) {
+        waitingForPlayerMove = false;
+        document.getElementById('startPrompt').style.display = 'none';
+        resetPuck('cpu');
+      }
+    }
+
+    // Desktop Mouse Controls
+    canvas.addEventListener('mousemove', handlePointerMove);
+
+    // Mobile Touch Controls
+    canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handlePointerMove(e); }, { passive: false });
+    canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handlePointerMove(e); }, { passive: false });
+
+    function resetPuck(scoringPlayer) {
+      puck.x = canvas.width / 2;
+      puck.y = canvas.height / 2;
+      let angle = (Math.random() - 0.5) * (Math.PI / 3);
+      let dir = scoringPlayer === 'player' ? -1 : 1;
+      puck.vx = Math.cos(angle) * baseSpeed * dir;
+      puck.vy = Math.sin(angle) * baseSpeed;
+      recentHits = 0;
+      phaseOutTimer = 0;
+    }
+
+    function startGame() {
+      document.getElementById('menuModal').style.display = 'none';
+      const wrapper = document.getElementById('gameWrapper');
+      wrapper.classList.add('visible');
+
+      playerScore = 0;
+      cpuScore = 0;
+      document.getElementById('playerScore').innerText = '0';
+      document.getElementById('cpuScore').innerText = '0';
+
+      playerPaddle.x = 80;
+      playerPaddle.y = canvas.height / 2;
+      cpuPaddle.x = canvas.width - 80;
+      cpuPaddle.y = canvas.height / 2;
+
+      puck.x = canvas.width / 2;
+      puck.y = canvas.height / 2;
+      puck.vx = 0;
+      puck.vy = 0;
+
+      waitingForPlayerMove = true;
+      document.getElementById('startPrompt').style.display = 'block';
+
+      gameActive = true;
+      requestAnimationFrame(update);
+    }
+
+    function resetGame() {
+      document.getElementById('winModal').style.display = 'none';
+      playerScore = 0;
+      cpuScore = 0;
+      document.getElementById('playerScore').innerText = '0';
+      document.getElementById('cpuScore').innerText = '0';
+
+      playerPaddle.x = 80;
+      playerPaddle.y = canvas.height / 2;
+      cpuPaddle.x = canvas.width - 80;
+      cpuPaddle.y = canvas.height / 2;
+
+      puck.x = canvas.width / 2;
+      puck.y = canvas.height / 2;
+      puck.vx = 0;
+      puck.vy = 0;
+
+      waitingForPlayerMove = true;
+      document.getElementById('startPrompt').style.display = 'block';
+
+      gameActive = true;
+      requestAnimationFrame(update);
+    }
+
+    function updatePhysics() {
+      if (waitingForPlayerMove) return;
+
+      puck.x += puck.vx;
+      puck.y += puck.vy;
+
+      // Boundary Bounces
+      if (puck.y - puckRadius < 0) {
+        puck.y = puckRadius;
+        puck.vy = Math.abs(puck.vy);
+      } else if (puck.y + puckRadius > canvas.height) {
+        puck.y = canvas.height - puckRadius;
+        puck.vy = -Math.abs(puck.vy);
+      }
+
+      if (puck.x - puckRadius < 0) {
+        if (puck.y > goalTop && puck.y < goalBottom) {
+          cpuScore++;
+          document.getElementById('cpuScore').innerText = cpuScore;
+          if (!checkWinner()) {
+            waitingForPlayerMove = true;
+            document.getElementById('startPrompt').style.display = 'block';
+            puck.x = canvas.width / 2; puck.y = canvas.height / 2; puck.vx = 0; puck.vy = 0;
+          }
+        } else {
+          puck.x = puckRadius;
+          puck.vx = Math.abs(puck.vx);
+        }
+      } else if (puck.x + puckRadius > canvas.width) {
+        if (puck.y > goalTop && puck.y < goalBottom) {
+          playerScore++;
+          document.getElementById('playerScore').innerText = playerScore;
+          if (!checkWinner()) {
+            waitingForPlayerMove = true;
+            document.getElementById('startPrompt').style.display = 'block';
+            puck.x = canvas.width / 2; puck.y = canvas.height / 2; puck.vx = 0; puck.vy = 0;
+          }
+        } else {
+          puck.x = canvas.width - puckRadius;
+          puck.vx = -Math.abs(puck.vx);
+        }
+      }
+
+      if (phaseOutTimer > 0) {
+        phaseOutTimer--;
+      } else {
+        handlePaddleCollision(playerPaddle);
+        handlePaddleCollision(cpuPaddle);
+      }
+    }
+
+    function update() {
+      if (!gameActive) return;
+
+      hitTimer++;
+      if (hitTimer > 15) {
+        recentHits = 0;
+        hitTimer = 0;
+      }
+
+      updatePhysics();
+
+      let currentSpeed = Math.sqrt(puck.vx * puck.vx + puck.vy * puck.vy);
+      if (currentSpeed > baseSpeed) {
+        puck.vx *= 0.992;
+        puck.vy *= 0.992;
+      }
+
+      puckTrail.push({ x: puck.x, y: puck.y });
+      if (puckTrail.length > 8) puckTrail.shift();
+
+      // CPU AI Logic
+      if (!waitingForPlayerMove) {
+        let targetCpuX = canvas.width - 80;
+        let targetCpuY = canvas.height / 2;
+        const setting = DIFFICULTY_SETTINGS[currentDifficulty];
+
+        if (puck.x > canvas.width / 2) {
+          targetCpuX = Math.min(canvas.width - paddleRadius, puck.x + 10);
+          targetCpuY = puck.y + (puck.vy * setting.prediction * 4);
+        } else {
+          targetCpuX = canvas.width - 70;
+          targetCpuY = canvas.height / 2 + (puck.y - canvas.height / 2) * setting.prediction;
+        }
+
+        let cpuDx = targetCpuX - cpuPaddle.x;
+        let cpuDy = targetCpuY - cpuPaddle.y;
+        let cpuDist = Math.sqrt(cpuDx * cpuDx + cpuDy * cpuDy);
+
+        let prevCpuX = cpuPaddle.x;
+        let prevCpuY = cpuPaddle.y;
+
+        if (cpuDist > 0) {
+          let moveX = (cpuDx / cpuDist) * Math.min(setting.speed, Math.abs(cpuDx));
+          let moveY = (cpuDy / cpuDist) * Math.min(setting.speed, Math.abs(cpuDy));
+
+          cpuPaddle.x += moveX;
+          cpuPaddle.y += moveY;
+        }
+
+        cpuPaddle.x = Math.max(canvas.width / 2 + paddleRadius, Math.min(canvas.width - paddleRadius, cpuPaddle.x));
+        cpuPaddle.y = Math.max(paddleRadius, Math.min(canvas.height - paddleRadius, cpuPaddle.y));
+
+        cpuPaddle.vx = cpuPaddle.x - prevCpuX;
+        cpuPaddle.vy = cpuPaddle.y - prevCpuY;
+      }
+
+      draw();
+      requestAnimationFrame(update);
+    }
+
+    function handlePaddleCollision(paddle) {
+      let dx = puck.x - paddle.x;
+      let dy = puck.y - paddle.y;
+      let distance = Math.sqrt(dx * dx + dy * dy);
+      let minDist = paddleRadius + puckRadius;
+
+      if (distance < minDist) {
+        recentHits++;
+        hitTimer = 0;
+
+        if (recentHits >= 3) {
+          phaseOutTimer = 25;
+          recentHits = 0;
+
+          let dirX = puck.x < canvas.width / 2 ? 1 : -1;
+          puck.vx = dirX * 10;
+          puck.vy = (puck.y < canvas.height / 2 ? 1 : -1) * 6;
+          return;
+        }
+
+        let angle = Math.atan2(dy, dx);
+        if (distance === 0) angle = 0;
+        
+        let paddleSpeed = Math.sqrt(paddle.vx * paddle.vx + paddle.vy * paddle.vy);
+        let boostedSpeed = baseSpeed + (paddleSpeed * 0.9);
+        boostedSpeed = Math.min(maxSpeed, Math.max(baseSpeed, boostedSpeed));
+
+        puck.vx = Math.cos(angle) * boostedSpeed;
+        puck.vy = Math.sin(angle) * boostedSpeed;
+
+        let overlap = minDist - distance + 3;
+        puck.x += Math.cos(angle) * overlap;
+        puck.y += Math.sin(angle) * overlap;
+      }
+    }
+
+    function checkWinner() {
+      if (playerScore >= maxScore || cpuScore >= maxScore) {
+        gameActive = false;
+        const title = document.getElementById('winTitle');
+
+        if (playerScore >= maxScore) {
+          title.innerText = "YOU WIN!";
+          title.style.color = "#00f0ff";
+        } else {
+          title.innerText = "CPU WINS!";
+          title.style.color = "#ff0055";
+        }
+
+        document.getElementById('winModal').style.display = 'block';
+        return true;
+      }
+      return false;
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Grid
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.05)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 20) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 20) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+      }
+
+      // Center Line & Circle
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.2)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 0);
+      ctx.lineTo(canvas.width / 2, canvas.height);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(canvas.width / 2, canvas.height / 2, 45, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Goals
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.4)';
+      ctx.fillRect(0, goalTop, 6, goalSize);
+      ctx.fillStyle = 'rgba(255, 0, 85, 0.4)';
+      ctx.fillRect(canvas.width - 6, goalTop, 6, goalSize);
+
+      // Trail
+      puckTrail.forEach((pt, i) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, puckRadius * (i / puckTrail.length), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.12 * i})`;
+        ctx.fill();
+      });
+
+      // Puck
+      ctx.beginPath();
+      ctx.arc(puck.x, puck.y, puckRadius, 0, Math.PI * 2);
+      ctx.fillStyle = phaseOutTimer > 0 ? '#ffea00' : '#ffffff';
+      ctx.shadowColor = phaseOutTimer > 0 ? '#ffea00' : '#00f0ff';
+      ctx.shadowBlur = 15;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Player Paddle
+      ctx.beginPath();
+      ctx.arc(playerPaddle.x, playerPaddle.y, paddleRadius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.2)';
+      ctx.strokeStyle = '#00f0ff';
+      ctx.lineWidth = 4;
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 12;
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // CPU Paddle
+      ctx.beginPath();
+      ctx.arc(cpuPaddle.x, cpuPaddle.y, paddleRadius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 0, 85, 0.2)';
+      ctx.strokeStyle = '#ff0055';
+      ctx.lineWidth = 4;
+      ctx.shadowColor = '#ff0055';
+      ctx.shadowBlur = 12;
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+
+    draw();
+  </script>
+</body>
+</html>
